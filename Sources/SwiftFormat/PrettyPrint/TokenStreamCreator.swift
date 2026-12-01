@@ -4297,6 +4297,9 @@ private final class TokenStreamCreator: SyntaxVisitor {
       return isCompoundExpression(modifiedExpr.expression)
     }
     switch Syntax(expr).as(SyntaxEnum.self) {
+    case .asExpr(let castExpr) where castExpr.expression.is(FunctionCallExprSyntax.self):
+      // The call's argument list provides a place to wrap without moving the entire assignment RHS.
+      return false
     case .infixOperatorExpr, .ternaryExpr, .isExpr, .asExpr:
       return true
     case .tupleExpr(let tupleExpr) where tupleExpr.elements.count == 1:
