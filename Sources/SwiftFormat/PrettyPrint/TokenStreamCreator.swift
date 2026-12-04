@@ -1533,7 +1533,7 @@ private final class TokenStreamCreator: SyntaxVisitor {
       breakKindOpen = .open
       breakKindClose = .close
     } else {
-      breakKindOpen = .same
+      breakKindOpen = node.elements?.is(ExprSyntax.self) == true ? .contextual : .same
       breakKindClose = .same
     }
 
