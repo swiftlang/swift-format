@@ -449,8 +449,8 @@ By default, imports within conditional compilation blocks (`#if`, `#elseif`, `#e
 This behavior can be controlled via the `orderedImports.includeConditionalImports` configuration option.
 
 Lint: If an import appears anywhere other than the beginning of the file it resides in,
-      not lexicographically ordered, or (optionally) not in the appropriate import group, a lint error is
-      raised.
+      not lexicographically ordered, (optionally) not in the appropriate import group, or not separated
+      from other import groups and the following code by exactly one blank line, a lint error is raised.
 
 Format: Imports will be reordered and (optionally) grouped at the top of the file.
 
