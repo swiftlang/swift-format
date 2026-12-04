@@ -831,13 +831,14 @@ private class Line {
     else {
       return nil
     }
-    let remainingAttributes = importDecl.attributes.filter { element in
-      element.as(AttributeSyntax.self)?.attributeName.as(IdentifierTypeSyntax.self)?.name.text != "testable"
-    }
-    guard remainingAttributes.count < importDecl.attributes.count else {
+    guard
+      let testableIndex = importDecl.attributes.firstIndex(where: { element in
+        element.as(AttributeSyntax.self)?.attributeName.as(IdentifierTypeSyntax.self)?.name.text == "testable"
+      })
+    else {
       return nil
     }
-    importDecl.attributes = AttributeListSyntax(remainingAttributes)
+    importDecl.attributes.remove(at: testableIndex)
     importDecl.leadingTrivia = []
     return importDecl.description.trimmingCharacters(in: .whitespacesAndNewlines)
   }
