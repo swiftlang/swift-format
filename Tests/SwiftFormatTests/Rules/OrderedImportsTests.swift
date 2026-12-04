@@ -650,7 +650,7 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
         @_exported import bar
         @preconcurrency import bar
         import bar
-        import foo
+        0️⃣import foo
         // second import of foo
         1️⃣import foo
 
@@ -668,21 +668,239 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
         @_exported import bar
         @preconcurrency import bar
         import bar
-        // second import of foo
-        import foo
 
         // imports an enum
         // this is a dup
         import enum Darwin.D.isatty
 
+        // second import of foo
         @testable import foo
 
         baz()
         """,
       findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import"),
         FindingSpec("1️⃣", message: "remove this duplicate import"),
         FindingSpec("2️⃣", message: "remove this duplicate import"),
       ]
+    )
+  }
+
+  func testRemovesImportRedundantWithTestableImport() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import Foundation
+        0️⃣import MyModule
+        import UIKit
+
+        @testable import MyModule
+
+        foo()
+        """,
+      expected: """
+        import Foundation
+        import UIKit
+
+        @testable import MyModule
+
+        foo()
+        """,
+      findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import")
+      ]
+    )
+  }
+
+  func testRemovesImportRedundantWithEarlierTestableImport() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import Foundation
+
+        // MyModule under test.
+        @testable import MyModule
+        // MyModule is needed for X.
+        0️⃣import MyModule  // trailing note
+        """,
+      expected: """
+        import Foundation
+
+        // MyModule under test.
+        // MyModule is needed for X.
+        @testable import MyModule  // trailing note
+        """,
+      findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import")
+      ]
+    )
+  }
+
+  func testKeepsImportRedundantWithTestableImportWhenBothHaveTrailingComments() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import Foundation
+        0️⃣import MyModule  // first
+
+        @testable import MyModule  // second
+        """,
+      expected: """
+        import Foundation
+        import MyModule  // first
+
+        @testable import MyModule  // second
+        """,
+      findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import")
+      ]
+    )
+  }
+
+  func testRemovesImportRedundantWithTestableImportWithGroupingDisabled() {
+    var configuration = Configuration.forTesting
+    configuration.orderedImports.shouldGroupImports = false
+
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import Foundation
+        0️⃣import MyModule
+        @testable import MyModule
+        import UIKit
+        """,
+      expected: """
+        import Foundation
+        @testable import MyModule
+        import UIKit
+        """,
+      findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import")
+      ],
+      configuration: configuration
+    )
+
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        @testable import MyModule
+        1️⃣import Foundation
+        // Comment about MyModule.
+        0️⃣import MyModule
+        """,
+      expected: """
+        import Foundation
+        // Comment about MyModule.
+        @testable import MyModule
+        """,
+      findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import"),
+        FindingSpec("1️⃣", message: "sort import statements lexicographically"),
+      ],
+      configuration: configuration
+    )
+  }
+
+  func testRemovesImportRedundantWithTestableImportWithSameOtherAttributes() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import Foundation
+        0️⃣@preconcurrency import MyModule
+
+        @preconcurrency @testable import MyModule
+        """,
+      expected: """
+        import Foundation
+
+        @preconcurrency @testable import MyModule
+        """,
+      findings: [
+        FindingSpec("0️⃣", message: "remove this duplicate import")
+      ]
+    )
+  }
+
+  func testKeepsImportsThatDifferFromTestableImportByMoreThanTestable() {
+    let code = """
+      @_exported import MyModule
+      @preconcurrency import MyModule
+      public import MyModule
+
+      import struct MyModule.Thing
+
+      @_implementationOnly import MyModule
+
+      @testable import MyModule
+      """
+
+    assertFormatting(
+      OrderedImports.self,
+      input: code,
+      expected: code,
+      findings: []
+    )
+
+    var configuration = Configuration.forTesting
+    configuration.orderedImports.shouldGroupImports = false
+
+    let ungroupedCode = """
+      @_exported import MyModule
+      @preconcurrency import MyModule
+      public import MyModule
+      @testable import MyModule
+      """
+
+    assertFormatting(
+      OrderedImports.self,
+      input: ungroupedCode,
+      expected: ungroupedCode,
+      findings: [],
+      configuration: configuration
+    )
+  }
+
+  func testKeepsIgnoredImportRedundantWithTestableImport() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import Bar
+        // swift-format-ignore
+        import MyModule
+        @testable import MyModule
+        """,
+      expected: """
+        import Bar
+
+        // swift-format-ignore
+        import MyModule
+
+        @testable import MyModule
+        """,
+      findings: []
+    )
+  }
+
+  func testKeepsImportRedundantWithConditionalTestableImport() {
+    var configuration = Configuration.forTesting
+    configuration.orderedImports.includeConditionalImports = true
+
+    let code = """
+      import MyModule
+
+      #if DEBUG
+        @testable import MyModule
+      #endif
+
+      foo()
+      """
+
+    assertFormatting(
+      OrderedImports.self,
+      input: code,
+      expected: code,
+      findings: [],
+      configuration: configuration
     )
   }
 
@@ -1273,14 +1491,14 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
     assertFormatting(
       OrderedImports.self,
       input: """
-        import Zebra
+        import Zoo
         1️⃣import `Beta`
         @testable import Zebra
         2️⃣@testable import `Alpha`
         """,
       expected: """
         import `Beta`
-        import Zebra
+        import Zoo
 
         @testable import `Alpha`
         @testable import Zebra

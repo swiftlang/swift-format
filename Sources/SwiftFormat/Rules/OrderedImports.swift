@@ -175,8 +175,10 @@ public final class OrderedImports: SyntaxFormatRule {
     func formatAndAppend(linesSection: ArraySlice<Line>) {
       codeBlocks.append(contentsOf: commentBuffer)
 
+      let redundantImports = importsRedundantWithTestableImports(in: linesSection)
+
       // Perform linting on the grouping of the imports.
-      checkGrouping(linesSection)
+      checkGrouping(linesSection, ignoring: Set(redundantImports.map { ObjectIdentifier($0.redundant) }))
 
       if let firstLine = fileHeader.first, firstLine.type == .blankLine {
         fileHeader.removeFirst()
@@ -184,6 +186,38 @@ public final class OrderedImports: SyntaxFormatRule {
 
       if let lastLine = fileHeader.last, lastLine.type == .blankLine {
         fileHeader.removeLast()
+      }
+
+      for (redundantImport, testableImport) in redundantImports {
+        // Even if automatically removing this import is impossible, alert the user that it is
+        // redundant so they can manually fix it.
+        diagnose(.removeDuplicateImport, on: redundantImport.firstToken)
+
+        // It's unsafe to combine trailing comments, so leave both imports if they each have one.
+        guard redundantImport.trailingTrivia.isEmpty || testableImport.trailingTrivia.isEmpty else {
+          continue
+        }
+
+        let shouldGroupImports = context.configuration.orderedImports.shouldGroupImports
+        let leadingComments: [Line]
+        switch redundantImport.type {
+        case .declImport where shouldGroupImports:
+          leadingComments = removeImport(redundantImport, from: &declImports)
+        case .implementationOnlyImport where shouldGroupImports:
+          leadingComments = removeImport(redundantImport, from: &implementationOnlyImports)
+        default:
+          leadingComments = removeImport(redundantImport, from: &regularImports)
+        }
+
+        // Keep the comments of the removed import by moving them to the `@testable` import.
+        if shouldGroupImports {
+          insertComments(leadingComments, before: testableImport, in: &testableImports)
+        } else {
+          insertComments(leadingComments, before: testableImport, in: &regularImports)
+        }
+        if !redundantImport.trailingTrivia.isEmpty {
+          testableImport.trailingTrivia = redundantImport.trailingTrivia
+        }
       }
 
       regularImports = formatImports(regularImports)
@@ -331,13 +365,17 @@ public final class OrderedImports: SyntaxFormatRule {
 
   /// Raise lint errors if the different import types appear in the wrong order, and if import
   /// statements do not appear at the top of the file.
-  private func checkGrouping<C: Collection>(_ lines: C) where C.Element == Line {
+  /// Imports in `ignoredLines` are skipped because they are going to be removed.
+  private func checkGrouping<C: Collection>(
+    _ lines: C,
+    ignoring ignoredLines: Set<ObjectIdentifier>
+  ) where C.Element == Line {
     var declGroup = false
     var implementationOnlyGroup = false
     var testableGroup = false
     var codeGroup = false
 
-    for line in lines {
+    for line in lines where !ignoredLines.contains(ObjectIdentifier(line)) {
       let lineType = line.type
 
       switch lineType {
@@ -472,6 +510,54 @@ public final class OrderedImports: SyntaxFormatRule {
     }
     return output
   }
+}
+
+/// Returns the imports in `lines` that are made redundant by a `@testable` import in `lines`, paired
+/// with that `@testable` import, in source order.
+///
+/// An import is redundant if it differs from a `@testable` import only by that `@testable` attribute,
+/// because the `@testable` import already provides everything it does. Imports that differ in any
+/// other way (e.g. other attributes, access level modifiers, or import kinds) are not redundant.
+private func importsRedundantWithTestableImports<C: Collection>(
+  in lines: C
+) -> [(redundant: Line, testable: Line)] where C.Element == Line {
+  var testableImportsByKey: [String: Line] = [:]
+  for line in lines where line.type == .testableImport {
+    if let key = line.fullyQualifiedImportWithoutTestableAttribute, testableImportsByKey[key] == nil {
+      testableImportsByKey[key] = line
+    }
+  }
+  guard !testableImportsByKey.isEmpty else { return [] }
+
+  var result: [(redundant: Line, testable: Line)] = []
+  for line in lines {
+    switch line.type {
+    case .regularImport, .declImport, .implementationOnlyImport:
+      if let testableImport = testableImportsByKey[line.fullyQualifiedImport] {
+        result.append((line, testableImport))
+      }
+    default: ()
+    }
+  }
+  return result
+}
+
+/// Removes `line` and the comment lines directly above it from `lines`, and returns those comments.
+private func removeImport(_ line: Line, from lines: inout [Line]) -> [Line] {
+  guard let index = lines.firstIndex(where: { $0 === line }) else { return [] }
+  var start = index
+  while start > lines.startIndex && lines[start - 1].type == .comment {
+    start -= 1
+  }
+  let comments = Array(lines[start..<index])
+  lines.removeSubrange(start...index)
+  return comments
+}
+
+/// Inserts `comments` directly above `line` in `lines`, after any comments already associated with it.
+private func insertComments(_ comments: [Line], before line: Line, in lines: inout [Line]) {
+  guard !comments.isEmpty, let index = lines.firstIndex(where: { $0 === line }) else { return }
+  lines.insert(contentsOf: comments, at: index)
 }
 
 /// Remove any leading blank lines from the main code.
@@ -735,6 +821,26 @@ private class Line {
     var declForDescription = importDecl
     declForDescription.leadingTrivia = []
     return declForDescription.description.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Returns `fullyQualifiedImport` with the `@testable` attribute removed if this line is a
+  /// `@testable` import statement. Otherwise, returns nil.
+  var fullyQualifiedImportWithoutTestableAttribute: String? {
+    guard let syntaxNode = syntaxNode, case .importCodeBlock(let importCodeBlock, _) = syntaxNode,
+      var importDecl = importCodeBlock.item.as(ImportDeclSyntax.self)
+    else {
+      return nil
+    }
+    guard
+      let testableIndex = importDecl.attributes.firstIndex(where: { element in
+        element.as(AttributeSyntax.self)?.attributeName.as(IdentifierTypeSyntax.self)?.name.text == "testable"
+      })
+    else {
+      return nil
+    }
+    importDecl.attributes.remove(at: testableIndex)
+    importDecl.leadingTrivia = []
+    return importDecl.description.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Returns the path that is imported by this line's import statement if it's an import statement.
