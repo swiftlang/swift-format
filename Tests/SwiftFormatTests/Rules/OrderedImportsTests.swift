@@ -612,15 +612,15 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
       OrderedImports.self,
       input: """
         import AppKit
-        // swift-format-ignore
+        1️⃣// swift-format-ignore
         import CoreLocation
-        // Second CoreLocation import here.
+        2️⃣// Second CoreLocation import here.
         import CoreLocation
         // Comment about ZeeFramework.
         import ZeeFramework
-        // swift-format-ignore
+        3️⃣// swift-format-ignore
         import ZeeFramework  // trailing comment
-        foo()
+        4️⃣foo()
         """,
       expected: """
         import AppKit
@@ -638,7 +638,12 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
 
         foo()
         """,
-      findings: []
+      findings: [
+        FindingSpec("1️⃣", message: "separate import groups with a blank line"),
+        FindingSpec("2️⃣", message: "separate import groups with a blank line"),
+        FindingSpec("3️⃣", message: "separate import groups with a blank line"),
+        FindingSpec("4️⃣", message: "separate imports from code with a blank line"),
+      ]
     )
   }
 
@@ -865,9 +870,9 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
       OrderedImports.self,
       input: """
         import Bar
-        // swift-format-ignore
+        1️⃣// swift-format-ignore
         import MyModule
-        @testable import MyModule
+        2️⃣@testable import MyModule
         """,
       expected: """
         import Bar
@@ -877,7 +882,10 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
 
         @testable import MyModule
         """,
-      findings: []
+      findings: [
+        FindingSpec("1️⃣", message: "separate import groups with a blank line"),
+        FindingSpec("2️⃣", message: "separate import groups with a blank line"),
+      ]
     )
   }
 
@@ -1156,7 +1164,7 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
       OrderedImports.self,
       input: """
         // swift-format-ignore-file: DoNotUseSemicolons, FullyIndirectEnum
-        import Arrays
+        1️⃣import Arrays
         import Zoo
 
         struct Foo {
@@ -1172,7 +1180,10 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
         struct Foo {
           func foo() { bar();baz(); }
         }
-        """
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "separate the file header from the imports with a blank line")
+      ]
     )
   }
 
@@ -1507,6 +1518,165 @@ final class OrderedImportsTests: LintOrFormatRuleTestCase {
         FindingSpec("1️⃣", message: "sort import statements lexicographically"),
         FindingSpec("2️⃣", message: "sort import statements lexicographically"),
       ]
+    )
+  }
+
+  func testBlankLineBetweenImportsInSameGroup() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import A
+
+        1️⃣import B
+
+        let a = 3
+        """,
+      expected: """
+        import A
+        import B
+
+        let a = 3
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "remove blank lines between imports")
+      ]
+    )
+  }
+
+  func testBlankLineBeforeCommentedImportInSameGroup() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import A
+
+        1️⃣// Comment for B
+        import B
+
+        let a = 3
+        """,
+      expected: """
+        import A
+        // Comment for B
+        import B
+
+        let a = 3
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "remove blank lines between imports")
+      ]
+    )
+  }
+
+  func testMissingBlankLineBetweenImportGroups() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import A
+        @testable import B
+        // Comment for C
+        1️⃣@_implementationOnly import C
+        """,
+      expected: """
+        import A
+
+        // Comment for C
+        @_implementationOnly import C
+
+        @testable import B
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "place implementationOnly imports before testable imports")
+      ]
+    )
+
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import A
+        1️⃣// Comment for C
+        @_implementationOnly import C
+        2️⃣@testable import B
+        """,
+      expected: """
+        import A
+
+        // Comment for C
+        @_implementationOnly import C
+
+        @testable import B
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "separate import groups with a blank line"),
+        FindingSpec("2️⃣", message: "separate import groups with a blank line"),
+      ]
+    )
+  }
+
+  func testMissingBlankLineBetweenImportsAndCode() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import A
+        import B
+        1️⃣let a = 3
+        """,
+      expected: """
+        import A
+        import B
+
+        let a = 3
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "separate imports from code with a blank line")
+      ]
+    )
+  }
+
+  func testMissingBlankLineAfterIgnoredImport() {
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        // swift-format-ignore
+        import Z
+        1️⃣import A
+
+        let a = 3
+        """,
+      expected: """
+        // swift-format-ignore
+        import Z
+
+        import A
+
+        let a = 3
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "separate import groups with a blank line")
+      ]
+    )
+  }
+
+  func testExtraBlankLinesBetweenImportsAndCode() {
+    var configuration = Configuration.forTesting(enabledRule: OrderedImports.ruleName)
+    configuration.maximumBlankLines = 2
+
+    assertFormatting(
+      OrderedImports.self,
+      input: """
+        import A
+
+
+        1️⃣let a = 3
+        """,
+      expected: """
+        import A
+
+        let a = 3
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "remove extra blank lines between imports and code")
+      ],
+      configuration: configuration
     )
   }
 }
