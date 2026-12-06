@@ -20,6 +20,18 @@ import SwiftSyntax
 /// Lint: Returning `()` in a signature yields a lint error.
 ///
 /// Format: `-> ()` is replaced with `-> Void`
+///
+/// Before formatting:
+///
+/// ```swift
+/// let completion: () -> ()
+/// ```
+///
+/// After formatting:
+///
+/// ```swift
+/// let completion: () -> Void
+/// ```
 @_spi(Rules)
 public final class ReturnVoidInsteadOfEmptyTuple: SyntaxFormatRule {
   public override func visit(_ node: FunctionTypeSyntax) -> TypeSyntax {
