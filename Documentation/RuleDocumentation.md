@@ -14,6 +14,7 @@ Here's the list of available rules:
 - [AlwaysUseLiteralForEmptyCollectionInit](#AlwaysUseLiteralForEmptyCollectionInit)
 - [AlwaysUseLowerCamelCase](#AlwaysUseLowerCamelCase)
 - [AmbiguousTrailingClosureOverload](#AmbiguousTrailingClosureOverload)
+- [AvoidConjunctionsInSwiftTestingExpectations](#AvoidConjunctionsInSwiftTestingExpectations)
 - [AvoidRetroactiveConformances](#AvoidRetroactiveConformances)
 - [BeginDocumentationCommentWithOneLineSummary](#BeginDocumentationCommentWithOneLineSummary)
 - [DoNotUseSemicolons](#DoNotUseSemicolons)
@@ -99,6 +100,24 @@ Lint: If two overloaded functions with one closure parameter appear in the same 
       error is raised.
 
 `AmbiguousTrailingClosureOverload` is a linter-only rule.
+
+### AvoidConjunctionsInSwiftTestingExpectations
+
+Conditions in a Swift Testing `#expect` should not be combined with `&&`.
+
+When several conditions are combined with `&&` in a single `#expect`, evaluation stops at the
+first condition that is false, so the failure does not say whether any of the later conditions
+would have failed as well. Checking each condition with its own `#expect` reports every failing
+condition independently.
+
+If a later condition only makes sense when an earlier one holds (for example, checking that a
+collection is non-empty before reading its first element), use `try #require` for the earlier
+condition instead.
+
+Lint: If the condition of an `#expect` is a top-level `&&` conjunction, a lint finding is
+      emitted.
+
+`AvoidConjunctionsInSwiftTestingExpectations` is a linter-only rule.
 
 ### AvoidRetroactiveConformances
 

@@ -394,11 +394,21 @@ class LintPipeline: SyntaxVisitor {
     onVisitPost(rule: GroupNumericLiterals.self, for: node)
   }
 
+  override func visit(_ node: MacroExpansionDeclSyntax) -> SyntaxVisitorContinueKind {
+    visitIfEnabled(AvoidConjunctionsInSwiftTestingExpectations.visit, for: node)
+    return .visitChildren
+  }
+  override func visitPost(_ node: MacroExpansionDeclSyntax) {
+    onVisitPost(rule: AvoidConjunctionsInSwiftTestingExpectations.self, for: node)
+  }
+
   override func visit(_ node: MacroExpansionExprSyntax) -> SyntaxVisitorContinueKind {
+    visitIfEnabled(AvoidConjunctionsInSwiftTestingExpectations.visit, for: node)
     visitIfEnabled(NoPlaygroundLiterals.visit, for: node)
     return .visitChildren
   }
   override func visitPost(_ node: MacroExpansionExprSyntax) {
+    onVisitPost(rule: AvoidConjunctionsInSwiftTestingExpectations.self, for: node)
     onVisitPost(rule: NoPlaygroundLiterals.self, for: node)
   }
 

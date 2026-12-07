@@ -60,6 +60,7 @@ add_library(SwiftFormat
   Rules/AlwaysUseLiteralForEmptyCollectionInit.swift
   Rules/AlwaysUseLowerCamelCase.swift
   Rules/AmbiguousTrailingClosureOverload.swift
+  Rules/AvoidConjunctionsInSwiftTestingExpectations.swift
   Rules/AvoidRetroactiveConformances.swift
   Rules/BeginDocumentationCommentWithOneLineSummary.swift
   Rules/DoNotUseSemicolons.swift
