@@ -18,6 +18,7 @@ import XCTest
 
 private let bom: Unicode.Scalar = "\u{feff}"
 private let unknownScalar: Unicode.Scalar = "\u{fffe}"
+private let nbsp: Unicode.Scalar = "\u{a0}"
 
 final class GarbageTextTests: PrettyPrintTestCase {
   func testHashBang() {
@@ -229,6 +230,63 @@ final class GarbageTextTests: PrettyPrintTestCase {
       >>>>>>> hash:filename
         print("!!")
       }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testNonBreakingSpacesInLeadingTriviaAreReplaced() {
+    let input =
+      """
+      func greet() {
+      \(nbsp)\(nbsp)print("Hello")
+      \(nbsp)
+      \(nbsp)\(nbsp)\(nbsp)\(nbsp)// Say goodbye.
+      \(nbsp)  print("Goodbye")
+      }
+      """
+
+    let expected =
+      """
+      func greet() {
+        print("Hello")
+
+        // Say goodbye.
+        print("Goodbye")
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testNonBreakingSpacesInTrailingTriviaAreReplaced() {
+    let input =
+      """
+      let x = 1\(nbsp)\(nbsp)
+      foo(\(nbsp)x,\(nbsp)y)\(nbsp)
+      """
+
+    let expected =
+      """
+      let x = 1
+      foo(x, y)
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testNonBreakingSpacesBeforeGarbageTextInTrailingTriviaArePreserved() {
+    let input =
+      """
+      x = y\(nbsp)\(unknownScalar) + z
+      """
+
+    let expected =
+      """
+      x = y\(nbsp)\(unknownScalar) + z
 
       """
 
