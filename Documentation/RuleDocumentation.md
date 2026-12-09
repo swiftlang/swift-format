@@ -96,6 +96,12 @@ Lint: If an identifier contains underscores or begins with a capital letter, a l
 
 Overloads with only a closure argument should not be disambiguated by parameter labels.
 
+Overloads whose closure parameters have different effects (`async`, `throws`, or a typed
+`throws(E)` versus an untyped `throws`) are not considered ambiguous, because the compiler ranks
+them by those effects and by what the closure's body uses. For example, a trailing closure that
+neither `await`s nor `throw`s resolves to the overload whose closure is neither `async` nor
+throwing, so the other overload is only chosen when the closure's body needs it.
+
 Lint: If two overloaded functions with one closure parameter appear in the same scope, a lint
       error is raised.
 
