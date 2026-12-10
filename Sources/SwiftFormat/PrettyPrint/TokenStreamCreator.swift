@@ -1644,16 +1644,7 @@ private final class TokenStreamCreator: SyntaxVisitor {
   override func visit(_ node: OperatorPrecedenceAndTypesSyntax) -> SyntaxVisitorContinueKind {
     before(node.colon, tokens: .space)
     after(node.colon, tokens: .break(.open), .open)
-    after(
-      node.designatedTypes.lastToken(viewMode: .sourceAccurate) ?? node.lastToken(viewMode: .sourceAccurate),
-      tokens: .break(.close, size: 0),
-      .close
-    )
-    return .visitChildren
-  }
-
-  override func visit(_ node: DesignatedTypeSyntax) -> SyntaxVisitorContinueKind {
-    after(node.leadingComma, tokens: .break(.same))
+    after(node.lastToken(viewMode: .sourceAccurate), tokens: .break(.close, size: 0), .close)
     return .visitChildren
   }
 
