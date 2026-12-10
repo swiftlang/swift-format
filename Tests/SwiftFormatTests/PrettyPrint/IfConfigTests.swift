@@ -529,6 +529,25 @@ final class IfConfigTests: PrettyPrintTestCase {
     assertPrettyPrintEqual(input: input, expected: expected, linelength: 45)
   }
 
+  func testPostfixPoundIfWithoutConditionalIndentation() {
+    let input = """
+      func example() {
+        value
+          #if FIRST
+          .first()
+          #elseif SECOND
+          .second()
+          #else
+          .fallback()
+          #endif
+      }
+
+      """
+    var configuration = Configuration.forTesting
+    configuration.indentConditionalCompilationBlocks = false
+    assertPrettyPrintEqual(input: input, expected: input, linelength: 80, configuration: configuration)
+  }
+
   func testPostfixPoundIfInParameterList() {
     let input =
       """
