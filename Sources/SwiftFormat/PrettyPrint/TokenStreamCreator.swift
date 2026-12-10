@@ -36,6 +36,11 @@ private final class TokenStreamCreator: SyntaxVisitor {
   private let maxlinelength: Int
   private let selection: Selection
 
+  /// Indicates whether only whitespace changes should be made (as when linting). In this mode,
+  /// whitespace-like unexpected text (such as non-breaking spaces) is kept verbatim because the
+  /// `WhitespaceLinter` requires that the non-whitespace text of the output match the input.
+  private let whitespaceOnly: Bool
+
   /// The index of the most recently appended break, or nil when no break has been appended.
   private var lastBreakIndex: Int? = nil
 
@@ -81,10 +86,16 @@ private final class TokenStreamCreator: SyntaxVisitor {
   /// multiline string literal is not completely inside the selection.
   private var partiallySelectedMultilineStringBodyRanges = [Range<AbsolutePosition>]()
 
-  init(configuration: Configuration, selection: Selection, operatorTable: OperatorTable) {
+  init(
+    configuration: Configuration,
+    selection: Selection,
+    operatorTable: OperatorTable,
+    whitespaceOnly: Bool
+  ) {
     self.config = configuration
     self.selection = selection
     self.operatorTable = operatorTable
+    self.whitespaceOnly = whitespaceOnly
     self.maxlinelength = config.lineLength
     super.init(viewMode: .all)
   }
@@ -3083,7 +3094,8 @@ private final class TokenStreamCreator: SyntaxVisitor {
   /// using a `verbatim` formatting token. Any whitespace following the last garbage text in the
   /// trailing trivia will be discarded, with the assumption that the formatter will have inserted
   /// some kind of break there that would be more appropriate (and we want to avoid inserting
-  /// trailing whitespace on a line).
+  /// trailing whitespace on a line). Unexpected text that only contains whitespace (such as
+  /// non-breaking spaces) is treated like any other whitespace.
   ///
   /// The choices above are admittedly somewhat arbitrary, but given that garbage text in trailing
   /// trivia represents a malformed input (as opposed to garbage text in leading trivia, which has
@@ -3096,7 +3108,9 @@ private final class TokenStreamCreator: SyntaxVisitor {
       lastIndex = trailingTrivia.index(before: trailingTrivia.endIndex)
     } else {
       guard
-        let lastUnexpectedIndex = trailingTrivia.lastIndex(where: { $0.isUnexpectedText })
+        let lastUnexpectedIndex = trailingTrivia.lastIndex(where: {
+          $0.isUnexpectedText && !isNormalizableWhitespace($0)
+        })
       else {
         return
       }
@@ -3660,6 +3674,13 @@ private final class TokenStreamCreator: SyntaxVisitor {
     return (beforeTokens, [])
   }
 
+  /// Returns true if the given trivia piece is unexpected text containing only horizontal
+  /// whitespace (such as non-breaking spaces) that should be replaced with regular whitespace.
+  private func isNormalizableWhitespace(_ piece: TriviaPiece) -> Bool {
+    guard !whitespaceOnly, case .unexpectedText(let text) = piece else { return false }
+    return !text.isEmpty && text.allSatisfy { $0.isWhitespace && !$0.isNewline }
+  }
+
   /// Partitions the given trailing trivia into two contiguous slices: the first containing only
   /// whitespace and unexpected text, and the second containing everything else from the first
   /// non-whitespace/non-unexpected-text.
@@ -3764,6 +3785,9 @@ private final class TokenStreamCreator: SyntaxVisitor {
           lastNewlineBytes = 2
           cursor += 1
         case .spaces, .tabs:
+          cursorPosition += trivia[cursor].sourceLength
+          cursor += 1
+        case .unexpectedText where isNormalizableWhitespace(trivia[cursor]):
           cursorPosition += trivia[cursor].sourceLength
           cursor += 1
         default:
@@ -3969,6 +3993,13 @@ private final class TokenStreamCreator: SyntaxVisitor {
           generateDisableFormattingIfNecessary(run.endPosition)
           activeNewlineRun = nil
         }
+
+      case .unexpectedText(let text) where isNormalizableWhitespace(piece):
+        // Whitespace characters that Swift doesn't treat as whitespace, like non-breaking spaces,
+        // are lexed as unexpected text. Treat them like spaces so that the pretty printer replaces
+        // them with the correct indentation and spacing.
+        guard leadingIndent == .spaces(0) else { break }
+        leadingIndent = .spaces(text.count)
 
       case .unexpectedText(let text):
         // Garbage text in leading trivia might be something meaningful that would be disruptive to
@@ -4807,7 +4838,8 @@ extension Syntax {
     return TokenStreamCreator(
       configuration: configuration,
       selection: selection,
-      operatorTable: operatorTable
+      operatorTable: operatorTable,
+      whitespaceOnly: whitespaceOnly
     ).makeStream(from: commentsMoved)
   }
 }

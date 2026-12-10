@@ -34,8 +34,9 @@ import SwiftSyntax
 ///     `SwiftParser`'s `Parser.LanguageFeatures` enum, which match the spelling defined in the
 ///     compiler's `Features.def` file.
 ///   - parsingDiagnosticHandler: An optional callback that will be notified if there are any
-///     errors when parsing the source code.
-/// - Throws: If an unrecoverable error occurs when formatting the code.
+///     errors or warnings when parsing the source code.
+/// - Throws: If an unrecoverable error occurs when formatting the code, or if parsing produced any
+///   errors and a `parsingDiagnosticHandler` was provided.
 func parseAndEmitDiagnostics(
   source: String,
   operatorTable: OperatorTable,
@@ -65,8 +66,15 @@ func parseAndEmitDiagnostics(
 
       // Ignore editor placeholders, because it is useful to support formatting
       // in-progress files that contain those.
-      if diagnostic.diagnosticID != StaticTokenError.editorPlaceholder.diagnosticID {
-        parsingDiagnosticHandler(diagnostic, location)
+      if diagnostic.diagnosticID == StaticTokenError.editorPlaceholder.diagnosticID {
+        continue
+      }
+      parsingDiagnosticHandler(diagnostic, location)
+
+      // Only errors mean that the syntax tree may not represent the source correctly. Warnings
+      // (for example, a non-breaking space used instead of a regular space) leave the tree intact,
+      // so we can still format the file.
+      if diagnostic.diagMessage.severity == .error {
         hasErrors = true
       }
     }
