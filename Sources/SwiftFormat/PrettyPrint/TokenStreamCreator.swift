@@ -3604,45 +3604,95 @@ private final class TokenStreamCreator: SyntaxVisitor {
     let startPosition = token.endPosition - prevTrivia.sourceLength
     let commentRange = startPosition..<(startPosition + firstPiece.sourceLength)
 
+    func lineCommentTokens(kind: Comment.Kind, text: String) -> [Token] {
+      return [
+        .space(size: config.spacesBeforeEndOfLineComments, flexible: true),
+        .comment(
+          Comment(kind: kind, leadingIndent: nil, text: text),
+          wasEndOfLine: true,
+          position: startPosition
+        ),
+        // There must be a break with a soft newline after the comment, but it's impossible to
+        // know which kind of break must be used. Adding this newline is deferred until the
+        // comment is added to the token stream.
+      ]
+    }
+
+    func blockCommentTokens(kind: Comment.Kind, text: String) -> [Token] {
+      return [
+        .space(size: 1, flexible: true),
+        .comment(
+          Comment(kind: kind, leadingIndent: nil, text: text),
+          wasEndOfLine: false,
+          position: startPosition
+        ),
+        // We place a size-0 break after the comment to allow a discretionary newline after
+        // the comment if the user places one here but the comment is otherwise adjacent to a
+        // text token.
+        .break(.same, size: 0),
+      ]
+    }
+
+    // A documentation comment that the compiler attaches to the next declaration is moved above that
+    // declaration by `extractLeadingTrivia` instead.
+    if isDocComment(firstPiece),
+      let nextToken = token.nextToken(viewMode: .sourceAccurate),
+      shouldRelocateTrailingDocComment(before: nextToken, at: startPosition)
+    {
+      return (false, [], nil)
+    }
+
+    // Other documentation comments that trail a token on the same line aren't attached to any
+    // declaration, so they're treated the same way as their regular counterparts and stay on that
+    // line.
     switch firstPiece {
     case .lineComment(let text):
-      return (
-        true,
-        [
-          .space(size: config.spacesBeforeEndOfLineComments, flexible: true),
-          .comment(
-            Comment(kind: .line, leadingIndent: nil, text: text),
-            wasEndOfLine: true,
-            position: startPosition
-          ),
-          // There must be a break with a soft newline after the comment, but it's impossible to
-          // know which kind of break must be used. Adding this newline is deferred until the
-          // comment is added to the token stream.
-        ],
-        commentRange
-      )
+      return (true, lineCommentTokens(kind: .line, text: text), commentRange)
+
+    case .docLineComment(let text):
+      return (true, lineCommentTokens(kind: .docLine, text: text), commentRange)
 
     case .blockComment(let text):
-      return (
-        false,
-        [
-          .space(size: 1, flexible: true),
-          .comment(
-            Comment(kind: .block, leadingIndent: nil, text: text),
-            wasEndOfLine: false,
-            position: startPosition
-          ),
-          // We place a size-0 break after the comment to allow a discretionary newline after
-          // the comment if the user places one here but the comment is otherwise adjacent to a
-          // text token.
-          .break(.same, size: 0),
-        ],
-        commentRange
-      )
+      return (false, blockCommentTokens(kind: .block, text: text), commentRange)
+
+    case .docBlockComment(let text):
+      return (false, blockCommentTokens(kind: .docBlock, text: text), commentRange)
 
     default:
       return (false, [], nil)
     }
+  }
+
+  /// Returns true if the given trivia piece is a documentation comment.
+  private func isDocComment(_ piece: TriviaPiece) -> Bool {
+    switch piece {
+    case .docLineComment, .docBlockComment: return true
+    default: return false
+    }
+  }
+
+  /// Returns true if a documentation comment at `commentPosition` that trails the token before
+  /// `token` on the same line should be moved onto its own line above the declaration that starts
+  /// with `token`.
+  ///
+  /// The compiler attaches all of the comments between two tokens, including a comment on the same
+  /// line as the first token, to the declaration that starts with the second token. Moving the
+  /// comment above that declaration shows which declaration it documents without changing the
+  /// documentation that the compiler sees.
+  private func shouldRelocateTrailingDocComment(
+    before token: TokenSyntax,
+    at commentPosition: AbsolutePosition
+  ) -> Bool {
+    guard
+      let previousToken = token.previousToken(viewMode: .sourceAccurate),
+      !isFormatterIgnored(previousToken),
+      startsDocumentableDeclaration(token)
+    else {
+      return false
+    }
+    if case .infinite = selection { return true }
+    return selection.contains(commentPosition)
+      && selection.contains(token.positionAfterSkippingLeadingTrivia)
   }
 
   /// Splits the before tokens for the given token into an opening-scope collection and a
@@ -3724,10 +3774,54 @@ private final class TokenStreamCreator: SyntaxVisitor {
       }
     }
 
+    // A documentation comment that trails the previous token on the same line but is attached to the
+    // declaration that starts with this token is moved onto its own line. If other comments follow
+    // it, it stays in front of them, separated by the same newlines, so that the compiler groups it
+    // with them the same way. Otherwise, it's placed directly above the declaration, after any
+    // blank lines.
+    let relocatedDocCommentPosition = position
+    var hasPendingRelocatedDocComment =
+      !isStartOfFile
+      && trivia.first.map(isDocComment) == true
+      && shouldRelocateTrailingDocComment(before: token, at: relocatedDocCommentPosition)
+    let relocatedDocCommentPrecedesOtherTrivia =
+      hasPendingRelocatedDocComment
+      && trivia.dropFirst().contains { !$0.isSpaceOrTab && !$0.isNewline }
+
     // Updated throughout the loop to indicate whether the next newline *must* be honored (for
     // example, even if discretionary newlines are discarded). This is the case when the preceding
     // trivia was a line comment or garbage text.
     var requiresNextNewline = false
+
+    func appendRelocatedDocComment() {
+      guard hasPendingRelocatedDocComment, let piece = trivia.first else { return }
+      hasPendingRelocatedDocComment = false
+      let kind: Comment.Kind
+      let text: String
+      switch piece {
+      case .docLineComment(let commentText):
+        kind = .docLine
+        text = commentText
+      case .docBlockComment(let commentText):
+        kind = .docBlock
+        text = commentText
+      default:
+        return
+      }
+      let commentRange =
+        relocatedDocCommentPosition..<(relocatedDocCommentPosition + piece.sourceLength)
+      appendNewlines(.soft)
+      generateEnableFormattingIfNecessary(commentRange)
+      appendToken(
+        .comment(
+          Comment(kind: kind, leadingIndent: nil, text: text),
+          wasEndOfLine: false,
+          position: commentRange.lowerBound
+        )
+      )
+      generateDisableFormattingIfNecessary(commentRange.upperBound)
+      appendNewlines(.soft)
+    }
     // Tracking whether or not the last piece was leading indentation. A newline is considered
     // a 0-space indentation; used for nesting/un-nesting block comments during formatting.
     var leadingIndent: Indent? = isStartOfFile ? .spaces(0) : nil
@@ -3933,26 +4027,45 @@ private final class TokenStreamCreator: SyntaxVisitor {
         leadingIndent = nil
 
       case .docLineComment(let text):
-        appendLineComment(
-          kind: .docLine,
-          text: text,
-          shouldMergeAcrossSelection: !config.reflowComments.docComments.isNever
-        )
+        // A documentation comment at index 0 that isn't at the start of the file trails the
+        // previous token on the same line. It's either moved above the declaration or was already
+        // emitted by `afterTokensForTrailingComment`.
+        if index == 0 && hasPendingRelocatedDocComment {
+          if relocatedDocCommentPrecedesOtherTrivia {
+            appendRelocatedDocComment()
+          }
+        } else if index > 0 || isStartOfFile {
+          appendLineComment(
+            kind: .docLine,
+            text: text,
+            shouldMergeAcrossSelection: !config.reflowComments.docComments.isNever
+          )
+        }
         requiresNextNewline = true
         leadingIndent = nil
 
       case .docBlockComment(let text):
-        generateEnableFormattingIfNecessary(position..<position + piece.sourceLength)
-        appendToken(
-          .comment(
-            Comment(kind: .docBlock, leadingIndent: leadingIndent, text: text),
-            wasEndOfLine: false,
-            position: position
+        if index == 0 && hasPendingRelocatedDocComment {
+          if relocatedDocCommentPrecedesOtherTrivia {
+            appendRelocatedDocComment()
+          }
+          requiresNextNewline = true
+          leadingIndent = nil
+          break
+        }
+        if index > 0 || isStartOfFile {
+          generateEnableFormattingIfNecessary(position..<position + piece.sourceLength)
+          appendToken(
+            .comment(
+              Comment(kind: .docBlock, leadingIndent: leadingIndent, text: text),
+              wasEndOfLine: false,
+              position: position
+            )
           )
-        )
-        generateDisableFormattingIfNecessary(position + piece.sourceLength)
-        appendNewlines(.soft)
-        isStartOfFile = false
+          generateDisableFormattingIfNecessary(position + piece.sourceLength)
+          appendNewlines(.soft)
+          isStartOfFile = false
+        }
         requiresNextNewline = false
         leadingIndent = nil
 
@@ -4028,6 +4141,10 @@ private final class TokenStreamCreator: SyntaxVisitor {
       }
       position += piece.sourceLength
     }
+
+    // If only whitespace followed a relocated documentation comment, it goes directly above the
+    // declaration.
+    appendRelocatedDocComment()
 
     if token.tokenKind == .endOfFile,
       let cutoff = cutoffIndex,
@@ -4642,7 +4759,7 @@ private final class TokenStreamCreator: SyntaxVisitor {
       let trivia = next.leadingTrivia.first
     {
       switch trivia {
-      case .lineComment, .blockComment:
+      case .lineComment, .blockComment, .docLineComment, .docBlockComment:
         trivia.write(to: &nodeText)
         endPosition = next.position + trivia.sourceLength
       default:
@@ -5037,6 +5154,34 @@ private func shouldFormatterIgnore(node: Syntax) -> Bool {
 /// - Parameter file: The root syntax node for a source file.
 private func shouldFormatterIgnore(file: SourceFileSyntax) -> Bool {
   return isFormatterIgnorePresent(inTrivia: file.allPrecedingTrivia, isWholeFile: true)
+}
+
+/// Returns whether the given token is the first token of a declaration that the compiler attaches
+/// the comments before that token to as documentation.
+///
+/// These are the declarations that are items of a code block or member block, except for those that
+/// the compiler handles before it looks for documentation comments (`#if`, `#sourceLocation`,
+/// `#warning`, and `#error`).
+///
+/// - Parameter token: The token to test.
+private func startsDocumentableDeclaration(_ token: TokenSyntax) -> Bool {
+  var node = Syntax(token)
+  while let parent = node.parent, parent.firstToken(viewMode: .sourceAccurate) == token {
+    if parent.is(CodeBlockItemSyntax.self) || parent.is(MemberBlockItemSyntax.self) {
+      guard let decl = node.as(DeclSyntax.self) else { return false }
+      if decl.is(IfConfigDeclSyntax.self) || decl.is(PoundSourceLocationSyntax.self) {
+        return false
+      }
+      if let macroExpansion = decl.as(MacroExpansionDeclSyntax.self),
+        ["warning", "error"].contains(macroExpansion.macroName.text)
+      {
+        return false
+      }
+      return true
+    }
+    node = parent
+  }
+  return false
 }
 
 /// Returns whether the given token is contained within a formatter-ignored item.
