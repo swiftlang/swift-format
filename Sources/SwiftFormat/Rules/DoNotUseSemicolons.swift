@@ -17,6 +17,19 @@ import SwiftSyntax
 /// Lint: If a semicolon appears anywhere, a lint error is raised.
 ///
 /// Format: All semicolons will be replaced with line breaks.
+///
+/// Before formatting:
+///
+/// ```swift
+/// print("hello"); print("goodbye");
+/// ```
+///
+/// After formatting:
+///
+/// ```swift
+/// print("hello")
+/// print("goodbye")
+/// ```
 @_spi(Rules)
 public final class DoNotUseSemicolons: SyntaxFormatRule {
   /// Creates a new version of the given node which doesn't contain any semicolons. The node's

@@ -17,6 +17,24 @@ import SwiftSyntax
 /// Lint: Read-only computed properties with explicit `get` blocks yield a lint error.
 ///
 /// Format: Explicit `get` blocks are rendered implicit by removing the `get`.
+///
+/// Before formatting:
+///
+/// ```swift
+/// var count: Int {
+///   get {
+///     return items.count
+///   }
+/// }
+/// ```
+///
+/// After formatting:
+///
+/// ```swift
+/// var count: Int {
+///   return items.count
+/// }
+/// ```
 @_spi(Rules)
 public final class UseSingleLinePropertyGetter: SyntaxFormatRule {
 

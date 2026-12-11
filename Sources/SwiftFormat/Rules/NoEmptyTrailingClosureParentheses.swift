@@ -18,6 +18,22 @@ import SwiftSyntax
 ///       a lint error is raised.
 ///
 /// Format: Empty parentheses in function calls with trailing closures will be removed.
+///
+/// Before formatting:
+///
+/// ```swift
+/// perform() {
+///   work()
+/// }
+/// ```
+///
+/// After formatting:
+///
+/// ```swift
+/// perform {
+///   work()
+/// }
+/// ```
 @_spi(Rules)
 public final class NoEmptyTrailingClosureParentheses: SyntaxFormatRule {
 

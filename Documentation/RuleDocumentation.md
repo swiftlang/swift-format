@@ -149,6 +149,19 @@ Lint: If a semicolon appears anywhere, a lint error is raised.
 
 Format: All semicolons will be replaced with line breaks.
 
+Before formatting:
+
+```swift
+print("hello"); print("goodbye");
+```
+
+After formatting:
+
+```swift
+print("hello")
+print("goodbye")
+```
+
 `DoNotUseSemicolons` rule can format your code automatically.
 
 ### DontRepeatTypeInStaticProperties
@@ -322,6 +335,22 @@ Lint: If a function call with a trailing closure has an empty argument list with
 
 Format: Empty parentheses in function calls with trailing closures will be removed.
 
+Before formatting:
+
+```swift
+perform() {
+  work()
+}
+```
+
+After formatting:
+
+```swift
+perform {
+  work()
+}
+```
+
 `NoEmptyTrailingClosureParentheses` rule can format your code automatically.
 
 ### NoLabelsInCasePatterns
@@ -366,6 +395,22 @@ Lint: If a top-most expression in a `switch`, `if`, `guard`, or `while` statemen
 Format: Parentheses around such expressions are removed, if they do not cause a parse ambiguity.
         Specifically, parentheses are allowed if and only if the expression contains a function
         call with a trailing closure.
+
+Before formatting:
+
+```swift
+if (isReady) {
+  start()
+}
+```
+
+After formatting:
+
+```swift
+if isReady {
+  start()
+}
+```
 
 `NoParensAroundConditions` rule can format your code automatically.
 
@@ -474,6 +519,18 @@ conflicting with `NoVoidReturnOnFunctionSignature`.
 Lint: Returning `()` in a signature yields a lint error.
 
 Format: `-> ()` is replaced with `-> Void`
+
+Before formatting:
+
+```swift
+let completion: () -> ()
+```
+
+After formatting:
+
+```swift
+let completion: () -> Void
+```
 
 `ReturnVoidInsteadOfEmptyTuple` rule can format your code automatically.
 
@@ -596,6 +653,24 @@ Read-only computed properties must use implicit `get` blocks.
 Lint: Read-only computed properties with explicit `get` blocks yield a lint error.
 
 Format: Explicit `get` blocks are rendered implicit by removing the `get`.
+
+Before formatting:
+
+```swift
+var count: Int {
+  get {
+    return items.count
+  }
+}
+```
+
+After formatting:
+
+```swift
+var count: Int {
+  return items.count
+}
+```
 
 `UseSingleLinePropertyGetter` rule can format your code automatically.
 

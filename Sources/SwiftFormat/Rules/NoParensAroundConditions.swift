@@ -24,6 +24,22 @@ import SwiftSyntax
 /// Format: Parentheses around such expressions are removed, if they do not cause a parse ambiguity.
 ///         Specifically, parentheses are allowed if and only if the expression contains a function
 ///         call with a trailing closure.
+///
+/// Before formatting:
+///
+/// ```swift
+/// if (isReady) {
+///   start()
+/// }
+/// ```
+///
+/// After formatting:
+///
+/// ```swift
+/// if isReady {
+///   start()
+/// }
+/// ```
 @_spi(Rules)
 public final class NoParensAroundConditions: SyntaxFormatRule {
   public override func visit(_ node: IfExprSyntax) -> ExprSyntax {
