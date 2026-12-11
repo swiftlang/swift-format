@@ -24,8 +24,8 @@ import SwiftSyntax
 /// This behavior can be controlled via the `orderedImports.includeConditionalImports` configuration option.
 ///
 /// Lint: If an import appears anywhere other than the beginning of the file it resides in,
-///       not lexicographically ordered, or (optionally) not in the appropriate import group, a lint error is
-///       raised.
+///       not lexicographically ordered, (optionally) not in the appropriate import group, or not separated
+///       from other import groups and the following code by exactly one blank line, a lint error is raised.
 ///
 /// Format: Imports will be reordered and (optionally) grouped at the top of the file.
 @_spi(Rules)
@@ -360,7 +360,52 @@ public final class OrderedImports: SyntaxFormatRule {
       formatAndAppend(linesSection: lines[lastSliceStartIndex..<lines.endIndex])
     }
 
+    diagnoseBlankLineChanges(from: lines, to: formattedLines)
+
     return CodeBlockItemListSyntax(convertToCodeBlockItems(lines: formattedLines))
+  }
+
+  /// Raise lint errors for blank lines that are added or removed between lines that otherwise keep
+  /// their relative order.
+  ///
+  /// Grouping and sorting imports normalizes the blank lines around them: imports in the same group
+  /// are joined without blank lines, and groups are separated by exactly one blank line; so is the
+  /// code following the imports. The pretty printer only preserves or removes blank lines in
+  /// whitespace-only mode, so these changes must be diagnosed here.
+  private func diagnoseBlankLineChanges(from originalLines: [Line], to formattedLines: [Line]) {
+    let original = nonBlankLinesWithPrecedingBlankLineCounts(originalLines)
+    let formatted = nonBlankLinesWithPrecedingBlankLineCounts(formattedLines)
+
+    // If lines were reordered or removed, that has already been diagnosed (e.g., as unsorted,
+    // misplaced, or duplicate imports) and the blank lines between them are no longer comparable.
+    guard original.count == formatted.count, zip(original, formatted).allSatisfy({ $0.line === $1.line }) else {
+      return
+    }
+
+    // Blank lines beyond the configured maximum are already diagnosed by the pretty printer, so only
+    // report the differences that remain after clamping to that maximum. The blank lines before the
+    // first line are skipped as well, since they are handled by the pretty printer or belong to the
+    // line preceding this code block item list (e.g., an `#if` directive).
+    let maximumBlankLines = context.configuration.maximumBlankLines
+    for index in original.indices.dropFirst() {
+      let originalCount = min(original[index].blankLinesBefore, maximumBlankLines)
+      let formattedCount = min(formatted[index].blankLinesBefore, maximumBlankLines)
+      guard originalCount != formattedCount, let anchor = original[index].line.findingAnchor else {
+        continue
+      }
+
+      // Comments are attached to the line that follows them, so use that line to describe the finding.
+      let isBeforeImport = original[index...].first(where: { $0.line.type != .comment })?.line.type.isImport ?? false
+      let isAfterImport = original[..<index].contains { $0.line.type.isImport }
+      let message: Finding.Message =
+        switch (formattedCount > originalCount, isBeforeImport) {
+        case (true, true): isAfterImport ? .separateImportGroups : .separateFileHeader
+        case (true, false): .separateImportsFromCode
+        case (false, true): .removeBlankLinesBetweenImports
+        case (false, false): .removeExtraBlankLinesBetweenImportsAndCode
+        }
+      diagnose(message, on: anchor.node, anchor: anchor.anchor)
+    }
   }
 
   /// Raise lint errors if the different import types appear in the wrong order, and if import
@@ -560,6 +605,21 @@ private func insertComments(_ comments: [Line], before line: Line, in lines: ino
   lines.insert(contentsOf: comments, at: index)
 }
 
+/// Returns the lines that aren't blank, each paired with the number of blank lines preceding it.
+private func nonBlankLinesWithPrecedingBlankLineCounts(_ lines: [Line]) -> [(line: Line, blankLinesBefore: Int)] {
+  var result: [(line: Line, blankLinesBefore: Int)] = []
+  var blankLineCount = 0
+  for line in lines {
+    if line.type == .blankLine {
+      blankLineCount += 1
+    } else {
+      result.append((line, blankLineCount))
+      blankLineCount = 0
+    }
+  }
+  return result
+}
+
 /// Remove any leading blank lines from the main code.
 private func formatCodeblocks(_ codeblocks: inout [Line]) {
   if let contentIndex = codeblocks.firstIndex(where: { !$0.isBlankLine }) {
@@ -607,7 +667,7 @@ private func generateLines(
   }
 
   for block in codeBlockItemList {
-    for piece in block.leadingTrivia {
+    for (index, piece) in block.leadingTrivia.enumerated() {
       switch piece {
       // Create new Line objects when we encounter newlines.
       case .newlines(let N):
@@ -616,7 +676,14 @@ private func generateLines(
         }
       default:
         currentLine.leadingTrivia.append(piece)  // This will be a standalone comment.
+        if currentLine.findingAnchor == nil, piece.isComment {
+          currentLine.findingAnchor = (Syntax(block), .leadingTrivia(index))
+        }
       }
+    }
+
+    if currentLine.findingAnchor == nil {
+      currentLine.findingAnchor = (Syntax(block), .start)
     }
 
     if block.item.is(ImportDeclSyntax.self) {
@@ -770,6 +837,10 @@ private class Line {
 
   /// Stores one or more CodeBlockItemSyntax objects from the AST.
   var syntaxNode: SyntaxNode?
+
+  /// The location in the original source where findings about this line are reported: its first
+  /// comment for a standalone comment line, or its first code block item otherwise.
+  var findingAnchor: (node: Syntax, anchor: FindingAnchor)?
 
   /// A Line object can represent a blank line if all of its fields are empty.
   var isBlankLine: Bool {
@@ -976,4 +1047,31 @@ extension Finding.Message {
   fileprivate static let removeDuplicateImport: Finding.Message = "remove this duplicate import"
 
   fileprivate static let sortImports: Finding.Message = "sort import statements lexicographically"
+
+  fileprivate static let separateFileHeader: Finding.Message =
+    "separate the file header from the imports with a blank line"
+
+  fileprivate static let separateImportGroups: Finding.Message =
+    "separate import groups with a blank line"
+
+  fileprivate static let separateImportsFromCode: Finding.Message =
+    "separate imports from code with a blank line"
+
+  fileprivate static let removeBlankLinesBetweenImports: Finding.Message =
+    "remove blank lines between imports"
+
+  fileprivate static let removeExtraBlankLinesBetweenImportsAndCode: Finding.Message =
+    "remove extra blank lines between imports and code"
+}
+
+extension LineType {
+  /// Whether the line is an import statement of any kind.
+  fileprivate var isImport: Bool {
+    switch self {
+    case .regularImport, .declImport, .implementationOnlyImport, .testableImport:
+      true
+    case .codeBlock, .comment, .blankLine:
+      false
+    }
+  }
 }
