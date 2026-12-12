@@ -78,7 +78,8 @@ Format: All invalid use sites would be related with empty literal (with or witho
 ### AlwaysUseLowerCamelCase
 
 All values should be written in lower camel-case (`lowerCamelCase`).
-Underscores (except at the beginning of an identifier) are disallowed.
+Underscores are disallowed, except at the beginning of an identifier or between two digits (as in
+`apache2_0`), since digits have no case.
 
 Underscores are allowed in the names of test functions, where they are commonly used to
 separate phrases in long, descriptive names. The lower camel-case requirement still applies

@@ -32,6 +32,25 @@ final class AlwaysUseLowerCamelCaseTests: LintOrFormatRuleTestCase {
     )
   }
 
+  func testAllowsUnderscoresBetweenDigits() {
+    assertLint(
+      AlwaysUseLowerCamelCase.self,
+      """
+      let apache2_0 = 1
+      let gnuGeneralPublic3_0 = 2
+      let deprecatedPre0_1_1FileName = 3
+      let 1️⃣version2_ = 4
+      let 2️⃣version_2 = 5
+      let 3️⃣version2__0 = 6
+      """,
+      findings: [
+        FindingSpec("1️⃣", message: "rename the constant 'version2_' using lowerCamelCase"),
+        FindingSpec("2️⃣", message: "rename the constant 'version_2' using lowerCamelCase"),
+        FindingSpec("3️⃣", message: "rename the constant 'version2__0' using lowerCamelCase"),
+      ]
+    )
+  }
+
   func testInvalidFunctionCasing() {
     assertLint(
       AlwaysUseLowerCamelCase.self,
