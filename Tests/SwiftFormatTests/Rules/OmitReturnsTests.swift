@@ -33,6 +33,36 @@ final class OmitReturnsTests: LintOrFormatRuleTestCase {
     )
   }
 
+  func testOmitReturnWithExpressionOnNextLine() {
+    assertFormatting(
+      OmitExplicitReturns.self,
+      input: """
+          var description: String {
+            1️⃣return
+              "a long string literal"
+          }
+          func test() -> Int {
+            2️⃣return
+              // A comment.
+              1 + 2
+          }
+        """,
+      expected: """
+          var description: String {
+            "a long string literal"
+          }
+          func test() -> Int {
+            // A comment.
+              1 + 2
+          }
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "'return' can be omitted because body consists of a single expression"),
+        FindingSpec("2️⃣", message: "'return' can be omitted because body consists of a single expression"),
+      ]
+    )
+  }
+
   func testOmitReturnInClosure() {
     assertFormatting(
       OmitExplicitReturns.self,

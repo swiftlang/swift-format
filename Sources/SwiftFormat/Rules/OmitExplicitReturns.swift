@@ -177,10 +177,15 @@ public final class OmitExplicitReturns: SyntaxFormatRule {
   }
 
   private func rewrapReturnedExpression(_ returnStmt: ReturnStmtSyntax) -> CodeBlockItemListSyntax {
-    CodeBlockItemListSyntax([
+    // The statement keeps the trivia in front of `return`. Drop the whitespace and newlines in front of
+    // the expression (as in `return` followed by the expression on the next line), or they would leave
+    // a blank line behind.
+    let expression = returnStmt.expression!.detached
+    let expressionLeadingTrivia = Trivia(pieces: expression.leadingTrivia.pieces.drop(while: \.isWhitespace))
+    return CodeBlockItemListSyntax([
       CodeBlockItemSyntax(
         leadingTrivia: returnStmt.leadingTrivia,
-        item: .expr(returnStmt.expression!.detached.with(\.trailingTrivia, [])),
+        item: .expr(expression.with(\.leadingTrivia, expressionLeadingTrivia).with(\.trailingTrivia, [])),
         semicolon: nil,
         trailingTrivia: returnStmt.trailingTrivia
       )
