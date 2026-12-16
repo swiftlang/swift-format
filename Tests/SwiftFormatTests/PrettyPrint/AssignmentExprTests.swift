@@ -33,6 +33,67 @@ final class AssignmentExprTests: PrettyPrintTestCase {
     assertPrettyPrintEqual(input: input, expected: expected, linelength: 30)
   }
 
+  func testAssignmentOfCastFunctionCall() {
+    let input =
+      """
+      func test() {
+      _ = try! ServiceId.parseFrom(
+      serviceIdString: Self.TEST_UUID_STRING) as! Aci
+      }
+      """
+    let expected =
+      """
+      func test() {
+        _ = try! ServiceId.parseFrom(
+          serviceIdString: Self.TEST_UUID_STRING) as! Aci
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 100)
+
+    var configuration = Configuration.forTesting
+    configuration.indentation = .spaces(4)
+    let expectedWithFourSpaces =
+      """
+      func test() {
+          _ = try! ServiceId.parseFrom(
+              serviceIdString: Self.TEST_UUID_STRING) as! Aci
+      }
+
+      """
+    assertPrettyPrintEqual(
+      input: input,
+      expected: expectedWithFourSpaces,
+      linelength: 100,
+      configuration: configuration
+    )
+  }
+
+  func testAssignmentOfFunctionCallWithCastOperators() {
+    let input =
+      """
+      result = value.convert(
+      argument: argument) as Result
+      result = value.convert(
+      argument: argument) as? Result
+      result = value.convert(
+      argument: argument) as! Result
+      """
+    let expected =
+      """
+      result = value.convert(
+        argument: argument) as Result
+      result = value.convert(
+        argument: argument) as? Result
+      result = value.convert(
+        argument: argument) as! Result
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 100)
+  }
+
   func testAssignmentExprsWithGroupedOperators() {
     let input =
       """
