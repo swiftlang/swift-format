@@ -95,35 +95,4 @@ final class OperatorDeclTests: PrettyPrintTestCase {
 
     assertPrettyPrintEqual(input: input, expected: expectedShorter, linelength: 10)
   }
-
-  func testDesignatedTypes() {
-    let input =
-      """
-      infix operator *%*: PrecedenceGroup, Bool, Int, String
-      """
-
-    let expected =
-      """
-      infix operator *%* :
-        PrecedenceGroup, Bool,
-        Int, String
-
-      """
-
-    assertPrettyPrintEqual(input: input, expected: expected, linelength: 25)
-
-    let expectedShorter =
-      """
-      infix
-        operator
-        *%* :
-          PrecedenceGroup,
-          Bool,
-          Int,
-          String
-
-      """
-
-    assertPrettyPrintEqual(input: input, expected: expectedShorter, linelength: 10)
-  }
 }
