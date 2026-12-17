@@ -13,7 +13,8 @@
 import SwiftSyntax
 
 /// All values should be written in lower camel-case (`lowerCamelCase`).
-/// Underscores (except at the beginning of an identifier) are disallowed.
+/// Underscores are disallowed, except at the beginning of an identifier or between two digits (as in
+/// `apache2_0`), since digits have no case.
 ///
 /// Underscores are allowed in the names of test functions, where they are commonly used to
 /// separate phrases in long, descriptive names. The lower camel-case requirement still applies
@@ -189,10 +190,24 @@ public final class AlwaysUseLowerCamelCase: SyntaxLintRule {
   ) {
     guard case .identifier(let text) = identifier.tokenKind else { return }
     if text.isEmpty { return }
-    if (text.dropFirst().contains("_") && !allowUnderscores) || ("A"..."Z").contains(text.first!) {
+    if (!allowUnderscores && containsDisallowedUnderscore(text)) || ("A"..."Z").contains(text.first!) {
       diagnose(.nameMustBeLowerCamelCase(text, description: description), on: identifier)
     }
   }
+}
+
+/// Returns true if `text` contains an underscore after its first character, unless the underscore separates two
+/// digits. Digits have no case, so an underscore is the only way to write a number like the `2_0` in `apache2_0`.
+private func containsDisallowedUnderscore(_ text: String) -> Bool {
+  let characters = Array(text)
+  for index in characters.indices.dropFirst() where characters[index] == "_" {
+    let isBetweenDigits =
+      characters[index - 1].isWholeNumber && index + 1 < characters.count && characters[index + 1].isWholeNumber
+    if !isBetweenDigits {
+      return true
+    }
+  }
+  return false
 }
 
 /// Returns a human readable description of the node type that can be used to describe the
