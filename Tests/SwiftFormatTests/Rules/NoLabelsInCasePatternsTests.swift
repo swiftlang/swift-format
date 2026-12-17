@@ -44,4 +44,35 @@ final class NoLabelsInCasePatternsTests: LintOrFormatRuleTestCase {
       ]
     )
   }
+
+  func testRedundantCaseLabelsWithBindingOutsidePattern() {
+    assertFormatting(
+      NoLabelsInCasePatterns.self,
+      input: """
+        switch treeNode {
+        case let .subtree(1️⃣left: left, right: other):
+          break
+        case var .leaf(2️⃣element: element):
+          break
+        case .pair(first: first, 3️⃣second: let second):
+          break
+        }
+        """,
+      expected: """
+        switch treeNode {
+        case let .subtree(left, right: other):
+          break
+        case var .leaf(element):
+          break
+        case .pair(first: first, let second):
+          break
+        }
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "remove the label 'left' from this 'case' pattern"),
+        FindingSpec("2️⃣", message: "remove the label 'element' from this 'case' pattern"),
+        FindingSpec("3️⃣", message: "remove the label 'second' from this 'case' pattern"),
+      ]
+    )
+  }
 }

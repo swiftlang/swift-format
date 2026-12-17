@@ -27,8 +27,11 @@ public final class NoLabelsInCasePatterns: SyntaxFormatRule {
     var newCaseItems: [SwitchCaseItemSyntax] = []
 
     for item in node.caseItems {
+      // The bindings are either written on each argument (`case .x(label: let label)`) or once for the whole
+      // pattern (`case let .x(label: label)`).
+      let bindingPattern = item.pattern.as(ValueBindingPatternSyntax.self)
       guard
-        var exprPattern = item.pattern.as(ExpressionPatternSyntax.self),
+        var exprPattern = (bindingPattern?.pattern ?? item.pattern).as(ExpressionPatternSyntax.self),
         var funcCall = exprPattern.expression.as(FunctionCallExprSyntax.self)
       else {
         newCaseItems.append(item)
@@ -40,15 +43,13 @@ public final class NoLabelsInCasePatterns: SyntaxFormatRule {
       for argument in funcCall.arguments {
         guard
           let label = argument.label,
-          let unresolvedPat = argument.expression.as(PatternExprSyntax.self),
-          let valueBinding = unresolvedPat.pattern.as(ValueBindingPatternSyntax.self)
+          let name = boundName(of: argument.expression, isInsideBinding: bindingPattern != nil)
         else {
           newArguments.append(argument)
           continue
         }
 
         // Remove label if it's the same as the value identifier
-        let name = valueBinding.pattern.trimmedDescription
         guard name == label.text, shouldFormat(label) else {
           newArguments.append(argument)
           continue
@@ -64,13 +65,38 @@ public final class NoLabelsInCasePatterns: SyntaxFormatRule {
       var newItem = item
       funcCall.arguments = newArguments
       exprPattern.expression = ExprSyntax(funcCall)
-      newItem.pattern = PatternSyntax(exprPattern)
+      if var bindingPattern {
+        bindingPattern.pattern = PatternSyntax(exprPattern)
+        newItem.pattern = PatternSyntax(bindingPattern)
+      } else {
+        newItem.pattern = PatternSyntax(exprPattern)
+      }
       newCaseItems.append(newItem)
     }
 
     var result = node
     result.caseItems = SwitchCaseItemListSyntax(newCaseItems)
     return result
+  }
+
+  /// Returns the name that `expression` binds in a case pattern argument, or nil if it doesn't bind a name.
+  ///
+  /// `isInsideBinding` is true when the whole pattern is preceded by `let` or `var`, in which case a bare identifier
+  /// is a new binding rather than a reference to an existing value.
+  private func boundName(of expression: ExprSyntax, isInsideBinding: Bool) -> String? {
+    if let valueBinding = expression.as(PatternExprSyntax.self)?.pattern.as(ValueBindingPatternSyntax.self) {
+      return valueBinding.pattern.trimmedDescription
+    }
+    guard isInsideBinding else {
+      return nil
+    }
+    if let identifier = expression.as(PatternExprSyntax.self)?.pattern.as(IdentifierPatternSyntax.self) {
+      return identifier.identifier.text
+    }
+    if let reference = expression.as(DeclReferenceExprSyntax.self), reference.argumentNames == nil {
+      return reference.baseName.text
+    }
+    return nil
   }
 }
 
