@@ -1044,6 +1044,197 @@ final class CommentTests: PrettyPrintTestCase {
     )
   }
 
+  func testEndOfLineDocCommentsMoveToAttachedDeclaration() {
+    let input =
+      """
+      struct Foo {
+        let bar: String  /// Bar string.
+        let foo: Float  // Foo float.
+        var baz: Int /// Baz int.
+        /// Leading doc comment.
+        let qux: Bool  /// Qux bool.
+        @available(*, deprecated) var quux: Int
+      }
+
+      enum Kind {
+        case a  /// The a case.
+        case b  /// The b case.
+      }
+
+      """
+
+    let expected =
+      """
+      struct Foo {
+        let bar: String
+        /// Bar string.
+        let foo: Float  // Foo float.
+        var baz: Int
+        /// Baz int.
+        /// Leading doc comment.
+        let qux: Bool
+        /// Qux bool.
+        @available(*, deprecated) var quux: Int
+      }
+
+      enum Kind {
+        case a
+        /// The a case.
+        case b  /// The b case.
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testEndOfLineDocCommentsKeepCompilerGrouping() {
+    let input =
+      """
+      struct Foo {
+        let a: Int  /// A.
+
+        let b: Int
+        let c: Int  /// C.
+
+        /// D.
+        let d: Int
+        let e: Int  /// E.
+        // Regular comment.
+        let f: Int
+      }
+
+      """
+
+    let expected =
+      """
+      struct Foo {
+        let a: Int
+
+        /// A.
+        let b: Int
+        let c: Int
+        /// C.
+
+        /// D.
+        let d: Int
+        let e: Int
+        /// E.
+        // Regular comment.
+        let f: Int
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testUnattachedEndOfLineDocCommentsStayInPlace() {
+    let input =
+      """
+      func foo(
+        a: Int,  /// The a parameter.
+        b: Int  /// The b parameter.
+      ) {
+        let x = 1  /// X.
+        let y = 2
+        print(x)  /// Not attached.
+        bar()
+      }
+
+      struct Foo {
+        let a: Int  /// A.
+        #if DEBUG
+          let b: Int
+        #endif
+      }
+
+      """
+
+    let expected =
+      """
+      func foo(
+        a: Int,  /// The a parameter.
+        b: Int  /// The b parameter.
+      ) {
+        let x = 1
+        /// X.
+        let y = 2
+        print(x)  /// Not attached.
+        bar()
+      }
+
+      struct Foo {
+        let a: Int  /// A.
+        #if DEBUG
+          let b: Int
+        #endif
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testEndOfLineDocBlockComments() {
+    let input =
+      """
+      struct Foo {
+        let bar: String  /** Bar string. */
+        let foo: Float  /* Foo float. */
+        let baz: Int /** Baz. */
+      }
+
+      """
+
+    let expected =
+      """
+      struct Foo {
+        let bar: String
+        /** Bar string. */
+        let foo: Float /* Foo float. */
+        let baz: Int /** Baz. */
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: expected, linelength: 80)
+  }
+
+  func testEndOfLineDocCommentAfterIgnoredDeclarationStaysInPlace() {
+    let input =
+      """
+      struct Foo {
+        // swift-format-ignore
+        let a   =   1  /// A.
+        let b = 2
+      }
+
+      """
+
+    assertPrettyPrintEqual(input: input, expected: input, linelength: 80)
+  }
+
+  func testDiagnoseMoveEndOfLineDocLineComment() {
+    assertPrettyPrintEqual(
+      input: """
+        x  /// 789
+        x  1️⃣/// 7890
+
+        """,
+      expected: """
+        x  /// 789
+        x  /// 7890
+
+        """,
+      linelength: 10,
+      whitespaceOnly: true,
+      findings: [
+        FindingSpec("1️⃣", message: "move end-of-line comment that exceeds the line length")
+      ]
+    )
+  }
+
   func testLineWithDocLineComment() {
     // none of these should be merged if/when there is comment formatting
     let input =
