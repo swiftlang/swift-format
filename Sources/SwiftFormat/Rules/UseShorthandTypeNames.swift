@@ -268,6 +268,8 @@ public final class UseShorthandTypeNames: SyntaxFormatRule {
     switch Syntax(wrappedType).as(SyntaxEnum.self) {
     case .attributedType(let attributedType):
       wrappedType = parenthesizedType(attributedType, leadingTrivia: leadingTrivia)
+    case .compositionType(let compositionType):
+      wrappedType = parenthesizedType(compositionType, leadingTrivia: leadingTrivia)
     case .functionType(let functionType):
       wrappedType = parenthesizedType(functionType, leadingTrivia: leadingTrivia)
     case .someOrAnyType(let someOrAnyType):
