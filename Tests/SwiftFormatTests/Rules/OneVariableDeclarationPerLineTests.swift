@@ -190,6 +190,78 @@ final class OneVariableDeclarationPerLineTests: LintOrFormatRuleTestCase {
     )
   }
 
+  func testCommentsPrecedingInitializedBindingsAreKept() {
+    assertFormatting(
+      OneVariableDeclarationPerLine.self,
+      input: """
+        1️⃣let /* a */ a = 1, /* b */ b = 2
+        """,
+      expected: """
+        let /* a */ a = 1
+        let /* b */ b = 2
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "split this variable declaration to introduce only one variable per 'let'")
+      ]
+    )
+  }
+
+  func testCommentsAtEndOfLineStayWithTheirBinding() {
+    assertFormatting(
+      OneVariableDeclarationPerLine.self,
+      input: """
+        1️⃣let a = 1,  // a
+          b = 2  // b
+        2️⃣let c,  // c
+          d: Int  // d
+        3️⃣let e = 1,  // e
+          f,  // f
+          g: Int  // g
+        """,
+      expected: """
+        let a = 1  // a
+        let
+          b = 2  // b
+        let c: Int  // c
+        let
+          d: Int  // d
+        let e = 1  // e
+        let
+          f: Int  // f
+        let
+          g: Int  // g
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "split this variable declaration to introduce only one variable per 'let'"),
+        FindingSpec("2️⃣", message: "split this variable declaration to introduce only one variable per 'let'"),
+        FindingSpec("3️⃣", message: "split this variable declaration to introduce only one variable per 'let'"),
+      ]
+    )
+  }
+
+  func testCommentsAboveBindingsAreMovedAboveTheirDecl() {
+    assertFormatting(
+      OneVariableDeclarationPerLine.self,
+      input: """
+        1️⃣let a = 1,
+        // b
+        b = 2,
+        // c
+        c: Int
+        """,
+      expected: """
+        let a = 1
+        // b
+        let b = 2
+        // c
+        let c: Int
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "split this variable declaration to introduce only one variable per 'let'")
+      ]
+    )
+  }
+
   func testInvalidBindingsAreNotDestroyed() {
     assertFormatting(
       OneVariableDeclarationPerLine.self,

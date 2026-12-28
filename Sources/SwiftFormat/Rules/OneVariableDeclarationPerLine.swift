@@ -149,9 +149,7 @@ private struct VariableDeclSplitter<Node: SyntaxProtocol> {
         // it's an initializer following other un-flushed lone identifier
         // bindings, that's not valid Swift. But in either case, we'll flush
         // them as a single decl.
-        var newBinding = binding
-        newBinding.trailingComma = nil
-        bindingQueue.append((newBinding, precedingTrivia))
+        bindingQueue.append((binding, precedingTrivia))
         flushRemaining()
       } else if let typeAnnotation = binding.typeAnnotation {
         bindingQueue.append((binding, precedingTrivia))
@@ -181,13 +179,10 @@ private struct VariableDeclSplitter<Node: SyntaxProtocol> {
 
   /// Flushes any remaining bindings as a single variable declaration.
   private mutating func flushRemaining() {
-    guard !bindingQueue.isEmpty else { return }
+    guard let (lastBinding, _) = bindingQueue.last else { return }
 
-    var newDecl = varDecl!
-    newDecl.bindings = PatternBindingListSyntax(bindingQueue.map(\.0))
-    nodes.append(generator(newDecl))
-
-    fixOriginalVarDeclTrivia()
+    let bindings = bindingQueue.dropLast().map(\.0) + [removingTrailingComma(from: lastBinding)]
+    appendDecl(with: bindings, precedingTrivia: bindingQueue[0].1)
 
     bindingQueue = []
   }
@@ -199,21 +194,67 @@ private struct VariableDeclSplitter<Node: SyntaxProtocol> {
   ) {
     assert(!bindingQueue.isEmpty)
 
-    for (binding, trailingTrivia) in bindingQueue {
+    for (index, (binding, precedingTrivia)) in bindingQueue.enumerated() {
       assert(binding.initializer == nil)
 
-      var newBinding = binding
-      newBinding.typeAnnotation = typeAnnotation
-      newBinding.trailingComma = nil
-
-      var newDecl = varDecl!
-      newDecl.bindingSpecifier.trailingTrivia = trailingTrivia
-      newDecl.bindings = PatternBindingListSyntax([newBinding])
-      nodes.append(generator(newDecl))
-
-      fixOriginalVarDeclTrivia()
+      // The trivia after the type annotation, like a comment, only belongs to the last binding.
+      var typeAnnotation = typeAnnotation
+      if index < bindingQueue.count - 1 {
+        typeAnnotation.trailingTrivia = []
+      }
+      appendDecl(
+        with: [removingTrailingComma(from: binding, typeAnnotation: typeAnnotation)],
+        precedingTrivia: precedingTrivia
+      )
     }
 
     bindingQueue = []
+  }
+
+  /// Appends a variable declaration with the given bindings.
+  ///
+  /// - Parameters:
+  ///   - bindings: The bindings of the new declaration.
+  ///   - precedingTrivia: The trivia that preceded the first binding on the same line.
+  private mutating func appendDecl(with bindings: [PatternBindingSyntax], precedingTrivia: Trivia) {
+    var bindings = bindings
+    var newDecl = varDecl!
+
+    if nodes.isEmpty || !bindings[0].leadingTrivia.containsNewlines {
+      newDecl.bindingSpecifier.trailingTrivia = precedingTrivia
+    } else if bindings[0].leadingTrivia.hasAnyComments {
+      // Comments above the binding belong above the new declaration.
+      newDecl.leadingTrivia = bindings[0].leadingTrivia
+      newDecl.bindingSpecifier.trailingTrivia = .space
+      bindings[0].leadingTrivia = []
+    } else {
+      newDecl.bindingSpecifier.trailingTrivia = []
+    }
+
+    newDecl.bindings = PatternBindingListSyntax(bindings)
+    nodes.append(generator(newDecl))
+
+    fixOriginalVarDeclTrivia()
+  }
+
+  /// Returns the binding without its trailing comma, and with the given type annotation if there is one.
+  ///
+  /// A comment between the comma and the end of the line describes this binding, so it's kept.
+  private func removingTrailingComma(
+    from binding: PatternBindingSyntax,
+    typeAnnotation: TypeAnnotationSyntax? = nil
+  ) -> PatternBindingSyntax {
+    var newBinding = binding
+    newBinding.trailingComma = nil
+    if let typeAnnotation {
+      newBinding.typeAnnotation = typeAnnotation
+    }
+    if let comma = binding.trailingComma,
+      let nextToken = comma.nextToken(viewMode: .sourceAccurate),
+      nextToken.leadingTrivia.containsNewlines
+    {
+      newBinding.trailingTrivia += comma.trailingTrivia
+    }
+    return newBinding
   }
 }
