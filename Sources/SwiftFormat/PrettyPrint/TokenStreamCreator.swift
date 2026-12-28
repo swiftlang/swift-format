@@ -3843,6 +3843,18 @@ private final class TokenStreamCreator: SyntaxVisitor {
       return (endIndex, endPosition)
     }
 
+    /// Returns true if the trivia piece at the given index is followed by a line comment, ignoring
+    /// any indentation before the comment.
+    func isFollowedByLineComment(_ index: Int) -> Bool {
+      let nextPiece = trivia[(index + 1)...].first {
+        !$0.isSpaceOrTab && !isNormalizableWhitespace($0)
+      }
+      switch nextPiece {
+      case .lineComment, .docLineComment: return true
+      default: return false
+      }
+    }
+
     for (index, piece) in trivia.enumerated() {
       if let cutoff = cutoffIndex, index == cutoff { break }
 
@@ -3964,8 +3976,12 @@ private final class TokenStreamCreator: SyntaxVisitor {
 
         leadingIndent = .spaces(0)
         if !isStartOfFile {
+          // Even if discretionary line breaks are not being respected, keep the ones before line
+          // comments wherever they're allowed. Otherwise, a comment that was written on its own line
+          // would become a trailing comment of the code before it.
           if requiresNextNewline
-            || (config.respectsExistingLineBreaks && isDiscretionaryNewlineAllowed(before: token))
+            || ((config.respectsExistingLineBreaks || isFollowedByLineComment(index))
+              && isDiscretionaryNewlineAllowed(before: token))
           {
             appendNewlines(.soft(count: count, discretionary: true))
           } else {

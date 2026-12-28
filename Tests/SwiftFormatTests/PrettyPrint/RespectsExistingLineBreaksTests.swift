@@ -295,6 +295,112 @@ final class RespectsExistingLineBreaksTests: PrettyPrintTestCase {
     )
   }
 
+  func testLineCommentAtEndOfFunctionKeepsRequiredLineBreak() {
+    let input =
+      """
+      func foo() {
+        bar()
+        // Comment
+      }
+
+      """
+
+    assertPrettyPrintEqual(
+      input: input,
+      expected: input,
+      linelength: 80,
+      configuration: configuration(respectingExistingLineBreaks: false)
+    )
+  }
+
+  func testLineCommentAtEndOfMembersKeepsRequiredLineBreak() {
+    let input =
+      """
+      struct Foo {
+        var bar = 1
+        // Comment
+      }
+
+      struct Baz {
+        func quux() {}
+        /// Doc comment
+      }
+
+      """
+
+    assertPrettyPrintEqual(
+      input: input,
+      expected: input,
+      linelength: 80,
+      configuration: configuration(respectingExistingLineBreaks: false)
+    )
+  }
+
+  func testLineCommentAtEndOfArrayKeepsRequiredLineBreak() {
+    let input =
+      """
+      let foo = [
+        1, 2,
+        // Comment
+      ]
+
+      """
+
+    assertPrettyPrintEqual(
+      input: input,
+      expected: input,
+      linelength: 80,
+      configuration: configuration(respectingExistingLineBreaks: false)
+    )
+  }
+
+  func testLineCommentWithinExpressionKeepsRequiredLineBreak() {
+    let input =
+      """
+      let foo =
+        // First line
+        // Second line
+        bar
+        // Comment
+        + baz
+
+      """
+
+    assertPrettyPrintEqual(
+      input: input,
+      expected: input,
+      linelength: 80,
+      configuration: configuration(respectingExistingLineBreaks: false)
+    )
+  }
+
+  func testLineCommentIndentedWithNonBreakingSpacesKeepsRequiredLineBreak() {
+    let input =
+      """
+      func foo() {
+        bar()
+      \u{a0}\u{a0}// Comment
+      }
+
+      """
+
+    let expected =
+      """
+      func foo() {
+        bar()
+        // Comment
+      }
+
+      """
+
+    assertPrettyPrintEqual(
+      input: input,
+      expected: expected,
+      linelength: 80,
+      configuration: configuration(respectingExistingLineBreaks: false)
+    )
+  }
+
   func testIfConfigKeepsRequiredLineBreakAfterEndif() {
     let input =
       """
