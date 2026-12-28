@@ -704,6 +704,33 @@ final class UseShorthandTypeNamesTests: LintOrFormatRuleTestCase {
     )
   }
 
+  func testCompositionTypesInOptionalsAreParenthesized() {
+    // If we need to insert parentheses, verify that we do, but also verify that we don't insert
+    // them unnecessarily.
+    assertFormatting(
+      UseShorthandTypeNames.self,
+      input: """
+        func f(_: 1️⃣Optional<P & Q>) -> 2️⃣Optional<P & Q> {}
+        var x: 3️⃣Optional<P & Q> = S()
+        var y: 4️⃣Optional<(P & Q)> = S()
+        var z: 5️⃣Array<P & Q> = [S()]
+        """,
+      expected: """
+        func f(_: (P & Q)?) -> (P & Q)? {}
+        var x: (P & Q)? = S()
+        var y: (P & Q)? = S()
+        var z: [P & Q] = [S()]
+        """,
+      findings: [
+        FindingSpec("1️⃣", message: "use shorthand syntax for this 'Optional' type"),
+        FindingSpec("2️⃣", message: "use shorthand syntax for this 'Optional' type"),
+        FindingSpec("3️⃣", message: "use shorthand syntax for this 'Optional' type"),
+        FindingSpec("4️⃣", message: "use shorthand syntax for this 'Optional' type"),
+        FindingSpec("5️⃣", message: "use shorthand syntax for this 'Array' type"),
+      ]
+    )
+  }
+
   func testAttributedTypesInOptionalsAreParenthesized() {
     // If we need to insert parentheses, verify that we do, but also verify that we don't insert
     // them unnecessarily.
